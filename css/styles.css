@@ -887,3 +887,89 @@ details.more[open] summary::before { content: "▼ "; }
   left: 10px;
   top: 10px;
 }
+
+/* 両極5段階（縦のピルボタン） */
+.bi-poles {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  margin: 4px 0 10px;
+  font-size: 0.78rem;
+  font-weight: 800;
+}
+.bi-poles span {
+  flex: 1 1 0;
+  background: var(--peach);
+  color: var(--orange-deep);
+  border-radius: 12px;
+  padding: 4px 8px;
+  text-align: center;
+  line-height: 1.4;
+}
+.bi-poles span:last-child { background: var(--pink-soft); color: #c44a6a; }
+.bi-list { display: flex; flex-direction: column; gap: 8px; margin: 6px 0 8px; }
+.bi-pill {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  min-height: 54px;
+  text-align: left;
+  border: 2px solid var(--peach);
+  background: #fff;
+  border-radius: 999px;
+  padding: 8px 16px 8px 10px;
+  font-family: inherit;
+  font-size: 0.95rem;
+  font-weight: 500;
+  color: var(--text);
+  cursor: pointer;
+  box-shadow: var(--shadow-soft);
+  transition: transform 0.16s cubic-bezier(0.34, 1.56, 0.64, 1), border-color 0.16s ease, background 0.16s ease;
+}
+.bi-pill:hover, .bi-pill:focus-visible {
+  transform: translateY(-2px) scale(1.015);
+  border-color: var(--orange);
+  background: #fff7f0;
+  outline: none;
+}
+.bi-pill:active { transform: scale(0.98); background: var(--peach); }
+.bi-num {
+  flex: 0 0 34px;
+  width: 34px;
+  height: 34px;
+  border-radius: 50%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-weight: 800;
+  color: #fff;
+  box-shadow: 0 3px 0 rgba(0,0,0,0.12);
+}
+.bi-1 .bi-num { background: #ff8a3d; }
+.bi-2 .bi-num { background: #ffa05f; }
+.bi-3 .bi-num { background: #ffc66a; color: #7a4a00; }
+.bi-4 .bi-num { background: #ff9fb4; }
+.bi-5 .bi-num { background: #ff7f9f; }
+.bi-1, .bi-5 { border-color: var(--orange-soft); }
+.bi-5 { border-color: var(--pink-soft); }
+.bi-label { flex: 1; line-height: 1.4; }
+
+/* 軸の表示 */
+.axis-list { margin: 4px 0 8px; }
+.axis-row { margin: 0 0 12px; padding: 10px 12px; background: #fff; border-radius: 16px; box-shadow: var(--shadow-soft); }
+.axis-name { font-weight: 800; font-size: 0.85rem; color: var(--orange-deep); margin-bottom: 8px; }
+.axis-track { position: relative; height: 10px; border-radius: 999px; background: linear-gradient(90deg, var(--peach), var(--pink-soft)); margin: 6px 10px; }
+.axis-dot {
+  position: absolute;
+  top: 50%;
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  background: linear-gradient(180deg, #ffd56a, #ff8a3d);
+  border: 3px solid #fff;
+  box-shadow: 0 2px 6px rgba(240,107,26,0.45);
+  transform: translate(-50%, -50%);
+}
+.axis-ends { display: flex; justify-content: space-between; gap: 6px; font-size: 0.76rem; font-weight: 700; color: var(--text-soft); }
+.axis-ends .axis-word { color: var(--orange-deep); text-align: center; }

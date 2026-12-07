@@ -33,6 +33,15 @@
     "ハラハラ・ドキドキする展開を求めています。"
   ];
 
+  var AXES = [
+    { key: "len", name: "配信の長さ", left: "長時間", right: "短時間" },
+    { key: "plan", name: "計画性", left: "計画的", right: "突発的" },
+    { key: "calm", name: "雰囲気", left: "落ち着き", right: "にぎやか" },
+    { key: "dist", name: "コメントの距離感", left: "見守り", right: "掛け合い" },
+    { key: "time", name: "時間帯", left: "夜型", right: "昼型" }
+  ];
+  var W_GENRE = 0.45, W_TAG = 0.30, W_AXIS = 0.25;
+
   var LS_KEY = "oshi-shindan-added-v1";
 
   function order(arr) {
@@ -42,8 +51,14 @@
   function score(answers, questions) {
     var gr = GK.map(function () { return 0; });
     var tr = TK.map(function () { return 0; });
+    var as = {}, an = {};
     answers.forEach(function (a, qi) {
       var q = questions[qi];
+      if (q.kind === "bipolar") {
+        as[q.axis] = (as[q.axis] || 0) + a / 4;
+        an[q.axis] = (an[q.axis] || 0) + 1;
+        return;
+      }
       var gsrc, tsrc, factor = 1;
       if (q.kind === "scale") {
         factor = a / 4;
@@ -59,14 +74,14 @@
     });
     var gs = gr.reduce(function (s, v) { return s + v; }, 0) || 1;
     var tm = Math.max.apply(null, tr) || 1;
+    var ax = {};
+    AXES.forEach(function (x) { if (an[x.key]) ax[x.key] = as[x.key] / an[x.key]; });
     return {
       g: gr.map(function (v) { return v / gs; }),
-      t: tr.map(function (v) { return v / tm; })
+      t: tr.map(function (v) { return v / tm; }),
+      a: ax
     };
   }
-
-
-  /* タイプ名はジャンル×得意タグの組み合わせごとに、別の呼び名と紹介文を持つ */
   var TYPE_CELLS = [
     [
       { name: "おふとん茶会", listen: "おふとんにくるまって、ゆるいおしゃべりを聞くのがいちばんしっくりくるタイプ。毎日の小さい話に、ほっとする。", liver: "おふとんにくるまれるような、ゆるいおしゃべりが得意なタイプ。毎日の小さい話で、場をあたためられる。" },
@@ -164,7 +179,7 @@
 
   function streamTips(prof) {
     var go = order(prof.g);
-    var to = order(prof.t);
+    var a = prof.a || {};
     var tips = [];
     var gTips = [
       "今日食べたもの、のような小さな話から入ると、雑談が自然に伸びやすいです。",
@@ -173,22 +188,34 @@
       "始まりか終わりに、いつもの一曲を置くと、歌のある時間の合図になります。"
     ];
     tips.push(gTips[go[0]]);
-    if (prof.t[0] + prof.t[6] >= prof.t[1] + prof.t[7]) {
-      tips.push("夜ふけの静かな時間に、「寝落ちしても大丈夫」と一言あると、枕元の定位置になりやすいです。");
+    if (typeof a.time === "number" && a.time < 0.35) {
+      tips.push("夜ふけの時間帯が味方です。「寝落ちしても大丈夫」と一言あると、枕元の定位置になりやすいです。");
+    } else if (typeof a.time === "number" && a.time > 0.65) {
+      tips.push("朝や昼の明るい時間が合っています。「ながら見歓迎」と伝えると、家事や作業のお供になれます。");
+    } else if (typeof a.len === "number" && a.len < 0.35) {
+      tips.push("長時間が得意なので、途中から来た人に「いまここまで話したよ」と一言まとめを挟むと入りやすいです。");
+    } else if (typeof a.len === "number" && a.len > 0.65) {
+      tips.push("短めの枠が合っています。始めに「今日のテーマ」を一言伝えると、短くても満足感が出ます。");
+    } else if (prof.t[0] + prof.t[6] >= prof.t[1] + prof.t[7]) {
+      tips.push("静かな時間に、ゆっくり話す枠を置くと、落ち着いて見たい人の居場所になりやすいです。");
     } else {
       tips.push("始めて5分のうちに、場が動く小さな仕掛け（質問や勝負の導入）があると、熱量が続きやすいです。");
     }
-    if (prof.t[3] + prof.t[0] >= prof.t[1] + prof.t[2]) {
+    if (typeof a.dist === "number" && a.dist > 0.65) {
+      tips.push("掛け合いが持ち味です。ときどき二択の質問を投げると、コメント欄が一緒に走り出します。");
+    } else if (typeof a.dist === "number" && a.dist < 0.35) {
+      tips.push("見守りスタイルが合っています。数が多くなくても、名前を呼んで一つ拾うと、そこが居場所になります。");
+    } else if (prof.t[3] + prof.t[0] >= prof.t[1] + prof.t[2]) {
       tips.push("コメントは数が多くなくても、名前を呼んで一つ拾うと、そこが居場所になります。");
     } else {
       tips.push("掛け合いになりそうな一言を、たまに投げるだけで、コメント欄が一緒に走り出します。");
     }
     return tips.slice(0, 3);
   }
-
   function growthPoints(prof) {
     var go = order(prof.g);
     var to = order(prof.t);
+    var a = prof.a || {};
     var weakG = go[go.length - 1];
     var weakT = to[to.length - 1];
     var points = [];
@@ -218,9 +245,17 @@
       ];
       points.push(tGrow[weakT]);
     }
-    return points.slice(0, 2);
+    if (typeof a.plan === "number" && a.plan > 0.65) {
+      points.push("週に一度だけ、曜日と時間を決めた枠を作ると、待っていてくれる人が増えそうです。");
+    } else if (typeof a.plan === "number" && a.plan < 0.35) {
+      points.push("たまに予告なしの短い配信を挟むと、ふらっと来た人との新しい出会いが生まれるかも。");
+    } else if (typeof a.len === "number" && a.len < 0.35) {
+      points.push("長い枠の中に「ここだけ見てもOK」の短い見どころを置くと、途中から来た人も入りやすいかも。");
+    } else if (typeof a.len === "number" && a.len > 0.65) {
+      points.push("月に一度、少し長めの枠を作ると、じっくり付き合いたい人の居場所になりそうです。");
+    }
+    return points.slice(0, 3);
   }
-
   function topStrengthTags(prof, n) {
     n = n || 3;
     return order(prof.t).slice(0, n).map(function (i) {
@@ -236,6 +271,10 @@
     lines.push("");
     lines.push("ジャンル：" + order(prof.g).map(function (i) { return GN[i] + " " + pct(prof.g[i]) + "%"; }).join(" / "));
     lines.push("得意タグ：" + topStrengthTags(prof, 3).map(function (x) { return x.name; }).join("、"));
+    var axes = AXES.filter(function (x) { return typeof prof.a[x.key] === "number"; }).map(function (x) {
+      return x.name + "＝" + axisWord(x, prof.a[x.key]);
+    });
+    if (axes.length) lines.push("配信スタイル：" + axes.join("、"));
     lines.push("合いそうなリスナー：" + listeners.map(function (x) { return x.name; }).join("、"));
     lines.push("ヒント：" + tips.join("／"));
     lines.push("伸ばせそうなポイント：" + growth.join("／"));
@@ -245,6 +284,25 @@
     return lines.join("\n");
   }
 
+  function axisMeterHtml(a, only) {
+    return AXES.filter(function (x) { return typeof a[x.key] === "number"; }).map(function (x) {
+      var v = a[x.key];
+      return '<div class="axis-row"><div class="axis-name">' + escapeHtml(x.name) + '</div>' +
+        '<div class="axis-track"><span class="axis-dot" style="left:' + Math.round(v * 100) + '%"></span></div>' +
+        '<div class="axis-ends"><span>' + escapeHtml(x.left) + '</span><span class="axis-word">' + escapeHtml(axisWord(x, v)) + '</span><span>' + escapeHtml(x.right) + '</span></div></div>';
+    }).join("");
+  }
+  function axisCloseness(a, b) {
+    var sum = 0, n = 0;
+    a = a || {}; b = b || {};
+    AXES.forEach(function (x) {
+      if (typeof a[x.key] === "number" && typeof b[x.key] === "number") {
+        sum += 1 - Math.abs(a[x.key] - b[x.key]);
+        n++;
+      }
+    });
+    return n ? sum / n : null;
+  }
 
   function compat(a, b) {
     var gm = a.g.reduce(function (s, v, i) { return s + Math.min(v, b.g[i]); }, 0);
@@ -252,9 +310,16 @@
     var na = Math.sqrt(a.t.reduce(function (s, v) { return s + v * v; }, 0));
     var nb = Math.sqrt(b.t.reduce(function (s, v) { return s + v * v; }, 0));
     var cs = na && nb ? dot / (na * nb) : 0;
-    return 0.6 * gm + 0.4 * cs;
+    var ac = axisCloseness(a.a, b.a);
+    if (ac === null) return (W_GENRE * gm + W_TAG * cs) / (W_GENRE + W_TAG);
+    return W_GENRE * gm + W_TAG * cs + W_AXIS * ac;
   }
 
+  function axisWord(x, v) {
+    if (v < 0.35) return x.left + "寄り";
+    if (v > 0.65) return x.right + "寄り";
+    return "どちらもOK（中間）";
+  }
   function reason(a, b) {
     var mins = a.g.map(function (v, i) { return Math.min(v, b.g[i]); });
     var gi = order(mins)[0];
@@ -265,9 +330,17 @@
     var gtxt = mins[gi] >= 0.2
       ? "「" + GN[gi] + "」のジャンルがぴったり"
       : "ジャンルは少し違うけれど新しい出会いになりそう";
-    return tags.length > 0 ? gtxt + "。" + tags.join("") + "の雰囲気も近いです。" : gtxt + "です。";
+    var out = tags.length > 0 ? gtxt + "。" + tags.join("") + "の雰囲気も近いです。" : gtxt + "です。";
+    var best = null;
+    AXES.forEach(function (x) {
+      var av = a.a && a.a[x.key], bv = b.a && b.a[x.key];
+      if (typeof av !== "number" || typeof bv !== "number") return;
+      var d = Math.abs(av - bv);
+      if (d <= 0.25 && Math.abs(av - 0.5) >= 0.2 && (!best || d < best.d)) best = { x: x, d: d, v: (av + bv) / 2 };
+    });
+    if (best) out += "「" + best.x.name + "」も近く、どちらも" + axisWord(best.x, best.v) + "です。";
+    return out;
   }
-
   function loadAdded() {
     try {
       var raw = localStorage.getItem(LS_KEY);
@@ -367,6 +440,9 @@
     function arr(a) {
       return "[ " + a.map(function (n) { return Number(n).toFixed(3); }).join(", ") + " ]";
     }
+    var ax = AXES.filter(function (x) { return liver.a && typeof liver.a[x.key] === "number"; }).map(function (x) {
+      return x.key + ": " + Number(liver.a[x.key]).toFixed(3);
+    });
     return [
       "  {",
       '    id: ' + JSON.stringify(liver.id) + ",",
@@ -374,11 +450,11 @@
       "    sample: false,",
       '    tagline: ' + JSON.stringify(liver.tagline) + ",",
       "    g: " + arr(liver.g) + ",",
-      "    t: " + arr(liver.t),
+      "    t: " + arr(liver.t) + ",",
+      "    a: { " + ax.join(", ") + " }",
       "  },"
     ].join("\n");
   }
-
   function footerHtml() {
     return '<p class="footer">17LIVE公式のサービスではありません。登場するライバーは架空のサンプルです。<br>答えた内容はこの端末の中だけに使い、外部には送りません。</p>';
   }
@@ -387,6 +463,18 @@
   function questionBodyHtml(q, role) {
     var text = role === "liver" ? q.liver : q.listener;
     var html = '<p class="q-text">' + escapeHtml(text) + "</p>";
+    if (q.kind === "bipolar") {
+      var labels = (role === "liver" && q.liverLabels) ? q.liverLabels : q.labels;
+      html += '<p class="scale-lead">いちばん近いところを選んでね</p>';
+      html += '<div class="bi-poles"><span>1 ' + escapeHtml(labels[0]) + '</span><span>5 ' + escapeHtml(labels[4]) + '</span></div>';
+      html += '<div class="bi-list">';
+      labels.forEach(function (lb, i) {
+        html += '<button type="button" class="bi-pill bi-' + (i + 1) + '" data-act="choose" data-i="' + i + '">' +
+          '<span class="bi-num">' + (i + 1) + '</span><span class="bi-label">' + escapeHtml(lb) + '</span></button>';
+      });
+      html += '</div>';
+      return html;
+    }
     if (q.kind === "scale") {
       html += '<p class="scale-lead">どれくらい当てはまる？</p>';
       html += '<div class="scale-row">';
@@ -398,7 +486,7 @@
       html += '</div><div class="scale-ends"><span>1 全然</span><span>5 とても</span></div>';
       return html;
     }
-    var pair = q.kind === "choice2" ? " pair" : "";
+    var pair = "";
     html += '<div class="option-list' + pair + '">';
     q.opts.forEach(function (op, i) {
       var label = role === "liver" ? op.liver : op.listener;
@@ -423,6 +511,11 @@
     topStrengthTags: topStrengthTags,
     liverShareText: liverShareText,
     compat: compat,
+    AXES: AXES,
+    axisWord: axisWord,
+    axisMeterHtml: axisMeterHtml,
+    axisCloseness: axisCloseness,
+    W_GENRE: W_GENRE, W_TAG: W_TAG, W_AXIS: W_AXIS,
     reason: reason,
     loadAdded: loadAdded,
     saveAdded: saveAdded,

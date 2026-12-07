@@ -86,6 +86,7 @@
       tagline: info.name,
       g: prof.g,
       t: prof.t,
+      a: prof.a,
       _sig: state.course + ":" + state.answers.join(",")
     };
   }
@@ -190,6 +191,11 @@
 
     html += "<h3>ジャンルのバランス</h3>";
     html += '<div class="meter">' + O.meterHtml(O.GN, prof.g) + "</div>";
+
+    if (Object.keys(prof.a).length) {
+      html += "<h3>配信スタイルの軸</h3>";
+      html += '<div class="axis-list">' + O.axisMeterHtml(prof.a) + "</div>";
+    }
 
     html += "<h3>得意な雰囲気タグ トップ3</h3>";
     strengths.forEach(function (s, i) {

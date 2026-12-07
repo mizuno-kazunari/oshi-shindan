@@ -97,9 +97,9 @@
         '<div class="chips">' + chips + "</div>" +
       "</div>" +
       '<details class="more"><summary>診断のしくみ</summary>' +
-        '<div class="formula"><p>雑談・ゲーム・企画・歌のジャンルを重く見て、そのあと8つの雰囲気タグの近さで並べます。</p>' +
-        '<div class="eq">相性 ＝ 0.6 × ジャンル一致度 ＋ 0.4 × タグ類似度</div>' +
-        "<p>ジャンル一致度は、お互いのジャンル配分の重なり（各ジャンルの小さいほうの合計）です。タグ類似度はコサイン類似度です。</p></div>" +
+        '<div class="formula"><p>雑談・ゲーム・企画・歌のジャンルをいちばん重く見て、8つの雰囲気タグの近さ、配信スタイルの5つの軸の近さを足し合わせます。</p>' +
+        '<div class="eq">相性 ＝ 0.45 × ジャンル一致度 ＋ 0.30 × タグ類似度 ＋ 0.25 × 軸の近さ</div>' +
+        "<p>ジャンル一致度は、お互いのジャンル配分の重なり（各ジャンルの小さいほうの合計）です。タグ類似度はコサイン類似度です。軸の近さは、配信の長さ・計画的か突発的か・落ち着きかにぎやか・コメントの距離感・時間帯の5つについて、1−（差の大きさ）の平均です。答えていない軸は計算に入れません。</p></div>" +
       "</details>" +
       O.footerHtml();
   }
@@ -161,6 +161,9 @@
       html += "</div></div>";
     }
 
+    if (Object.keys(prof.a).length) {
+      html += '<div class="card tint"><h2>あなたの好みの配信スタイル</h2><div class="axis-list">' + O.axisMeterHtml(prof.a) + "</div></div>";
+    }
     html += '<div class="card tint"><h2>ジャンルの配分</h2><div class="meter">' + O.meterHtml(O.GN, prof.g) + "</div></div>";
     html += '<div class="card tint"><h2>雰囲気タグのプロフィール</h2><div class="meter">' + O.meterHtml(O.TN, prof.t) + "</div></div>";
 
