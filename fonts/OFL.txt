@@ -1,0 +1,4 @@
+M PLUS Rounded 1c
+Copyright 2016 The M+ FONTS PROJECT AUTHORS (https://github.com/coz-m/MPLUS_FONTS)
+Licensed under the SIL Open Font License, Version 1.1.
+https://scripts.sil.org/OFL

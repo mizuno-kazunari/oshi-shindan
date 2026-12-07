@@ -1,0 +1,441 @@
+/* 推しライバー診断 — スコア計算・共通描画（リスナー／ライバーで共有） */
+(function (global) {
+  var GK = ["za", "ga", "ki", "ut"];
+  var GN = ["雑談", "ゲーム", "企画", "歌"];
+  var TK = ["ma", "ni", "ta", "iy", "kw", "kk", "oc", "ex"];
+  var TN = ["まったり", "にぎやか", "楽しい", "癒される", "カワイイ", "カッコいい", "落ち着く", "興奮する"];
+  var TW = ["まったり", "にぎやか", "楽しい", "癒し", "カワイイ", "カッコいい", "落ち着き", "ドキドキ"];
+  var OPP = [[0, 1], [0, 7], [6, 1], [6, 7]];
+  var GFRAG = [
+    "おしゃべりでゆっくり距離を縮める",
+    "ゲームをいっしょに楽しむ",
+    "企画やイベントでみんなを巻き込む",
+    "歌で気持ちを届ける"
+  ];
+  var TLIVER = [
+    "ゆるっとした空気が心地よくて、のんびり過ごせる場所になっています。",
+    "いつもにぎやかで、コメント欄もわいわい盛り上がります。",
+    "「楽しい！」がまっすぐ伝わって、見ている人も自然と笑顔になります。",
+    "聞いているだけでほっとする、癒しの時間をつくれます。",
+    "しぐさや言葉のかわいさで、思わず応援したくなります。",
+    "ちょっとクールなかっこよさで、ファンをぐっと引き寄せます。",
+    "落ち着いた空気で、安心して過ごせる居場所です。",
+    "ドキドキする展開で、見ている人の心拍数まで上げてしまいます。"
+  ];
+  var TLISTEN = [
+    "ゆるっとした空気の中で、のんびり過ごしたい気分です。",
+    "わいわいにぎやかな空気で、元気をもらいたい気分です。",
+    "とにかく笑って楽しみたい気分です。",
+    "ほっと癒されたい気分です。",
+    "かわいい姿に心が動くタイプです。",
+    "かっこいい姿に憧れるタイプです。",
+    "落ち着ける居場所を探している気分です。",
+    "ハラハラ・ドキドキする展開を求めています。"
+  ];
+
+  var LS_KEY = "oshi-shindan-added-v1";
+
+  function order(arr) {
+    return arr.map(function (_, i) { return i; }).sort(function (a, b) { return arr[b] - arr[a]; });
+  }
+
+  function score(answers, questions) {
+    var gr = GK.map(function () { return 0; });
+    var tr = TK.map(function () { return 0; });
+    answers.forEach(function (a, qi) {
+      var q = questions[qi];
+      var gsrc, tsrc, factor = 1;
+      if (q.kind === "scale") {
+        factor = a / 4;
+        gsrc = q.g || {};
+        tsrc = q.t || {};
+      } else {
+        var opt = q.opts[a];
+        gsrc = opt.g;
+        tsrc = opt.t;
+      }
+      GK.forEach(function (k, i) { gr[i] += (gsrc[k] || 0) * factor; });
+      TK.forEach(function (k, i) { tr[i] += (tsrc[k] || 0) * factor; });
+    });
+    var gs = gr.reduce(function (s, v) { return s + v; }, 0) || 1;
+    var tm = Math.max.apply(null, tr) || 1;
+    return {
+      g: gr.map(function (v) { return v / gs; }),
+      t: tr.map(function (v) { return v / tm; })
+    };
+  }
+
+
+  /* タイプ名はジャンル×得意タグの組み合わせごとに、別の呼び名と紹介文を持つ */
+  var TYPE_CELLS = [
+    [
+      { name: "おふとん茶会", listen: "おふとんにくるまって、ゆるいおしゃべりを聞くのがいちばんしっくりくるタイプ。毎日の小さい話に、ほっとする。", liver: "おふとんにくるまれるような、ゆるいおしゃべりが得意なタイプ。毎日の小さい話で、場をあたためられる。" },
+      { name: "井戸端わいわい", listen: "おしゃべりが重なるほど楽しくなるタイプ。一人で聞くより、みんなの声が聞こえる席が好き。", liver: "おしゃべりが重なるほど場が明るくなるタイプ。みんなの声が届く、井戸端のような席をつくれる。" },
+      { name: "くすっと談話室", listen: "まじめな話の合間の、くすっと笑える一言がたまらないタイプ。気楽な会話で機嫌がなおる。", liver: "まじめな話の合間に、くすっと笑える一言を置けるタイプ。気楽な会話で、場の機嫌を整えられる。" },
+      { name: "温みの夜話", listen: "聞くだけで肩の力が抜ける、やさしい夜話が好きなタイプ。叱られず、受け止められたい。", liver: "聞くだけで肩の力が抜ける、やさしい夜話を届けられるタイプ。受け止める力で、居場所になれる。" },
+      { name: "甘やかし雑談", listen: "ちょっと甘えたくなる雑談が好きなタイプ。かわいい言葉のキャッチボールに弱い。", liver: "ちょっと甘えたくなる雑談が得意なタイプ。かわいい言葉のキャッチボールで、距離を縮められる。" },
+      { name: "深夜ラジオ低音", listen: "夜に低めの声で語られる話に、ぐっと引き込まれるタイプ。かっこいい落ち着きに憧れる。", liver: "夜に低めの声で語るのが似合うタイプ。かっこいい落ち着きで、ラジオのような余韻を残せる。" },
+      { name: "灯りのお茶室", listen: "明かりの小さな部屋で、静かに話を聞いていたいタイプ。急かされない時間が宝物。", liver: "明かりの小さな部屋のような、静かな話が得意なタイプ。急かさない時間を、丁寧につくれる。" },
+      { name: "本音スパーク", listen: "雑談の途中で本音が飛び出す瞬間に、いちばん燃えるタイプ。予想外の熱さに弱い。", liver: "雑談の途中で本音が飛び出す瞬間をつくれるタイプ。予想外の熱さで、場に火をつけられる。" }
+    ],
+    [
+      { name: "ソファ実況", listen: "ソファに沈みながら、ゲームの様子をのんびり見たいタイプ。勝敗より、横にいる感じが大事。", liver: "ソファに沈むような、のんびり実況が得意なタイプ。勝敗より、一緒にいる感じを大切にできる。" },
+      { name: "盤面わいわい", listen: "盤面をみんなで騒いで見るのが楽しいタイプ。コメントが飛び交うほど加速する。", liver: "盤面をみんなで騒げる実況が得意なタイプ。コメントが飛び交うほど、場を加速させられる。" },
+      { name: "爆笑プレイ", listen: "うまくいっても失敗しても、笑いに変わるゲームが好きなタイプ。結果より顔がほころぶこと。", liver: "うまくいっても失敗しても、笑いに変えられるタイプ。結果より、顔がほころぶ時間をつくれる。" },
+      { name: "ほのぼの冒険", listen: "激しい勝負より、散歩みたいに進むゲームが心地よいタイプ。穏やかな応援をしたくなる。", liver: "散歩みたいに進むゲーム実況が似合うタイプ。穏やかな冒険で、やさしい応援を集められる。" },
+      { name: "あわてんぼう挑戦", listen: "慌てている姿に、思わず応援したくなるタイプ。失敗のかわいさが推す理由になる。", liver: "慌てる姿も含めて愛される挑戦が得意なタイプ。失敗のかわいさが、推す理由になりやすい。" },
+      { name: "クール攻略", listen: "冷静に攻略していく姿を、じっと見ていたいタイプ。無駄のない判断に惹かれる。", liver: "冷静に攻略していく姿が映えるタイプ。無駄のない判断で、見る人の視線を集められる。" },
+      { name: "集中卓", listen: "静かに集中している盤面を、邪魔せず見守りたいタイプ。熱量は内に秘めてほしい。", liver: "静かで集中した卓をつくれるタイプ。熱量を内に秘めつつ、見守りたくなる空気を出せる。" },
+      { name: "勝負どきスパーク", listen: "ここぞの勝負で、心臓が跳ねるのがたまらないタイプ。クライマックスを一緒に乗り越えたい。", liver: "ここぞの勝負で場を熱くできるタイプ。クライマックスを、一緒に乗り越える体験にできる。" }
+    ],
+    [
+      { name: "ゆるホーム企画", listen: "家のような安心感のなかで、小さな企画に参加したいタイプ。派手さより、続きのある楽しさ。", liver: "家のような安心感のなかで、小さな企画を回せるタイプ。派手さより、続きのある楽しさを置ける。" },
+      { name: "お祭り司会", listen: "祭りのような進行に、自然と声を出したくなるタイプ。場の中心で一緒に騒ぎたい。", liver: "祭りのような進行を仕切れるタイプ。場の中心で、一緒に騒ぎたくなる熱量をつくれる。" },
+      { name: "いたずら企画屋", listen: "予想を外してくる企画に、笑いと好奇心が動き出すタイプ。次のネタが気になって仕方ない。", liver: "予想を外す企画で、笑いと好奇心を動かせるタイプ。次のネタが気になる余韻を残せる。" },
+      { name: "みんなでほっこり企画", listen: "参加したあとに、あったかい気持ちが残る企画が好きなタイプ。競争より、一緒に作る感じ。", liver: "参加したあとにあったかい気持ちが残る企画が得意なタイプ。競争より、一緒に作る形を取れる。" },
+      { name: "あざとチャレンジ", listen: "ちょっとあざとい挑戦や罰ゲームに、応援したくなるタイプ。照れのかわいさが武器。", liver: "ちょっとあざとい挑戦が映えるタイプ。照れのかわいさを、企画の味にできる。" },
+      { name: "仕切るリーダー", listen: "しっかり進行してくれる人についていきたいタイプ。迷わず乗れる案内が好き。", liver: "しっかり進行して、人を乗せられるタイプ。迷わない案内で、企画の軸になれる。" },
+      { name: "ていねい進行", listen: "焦らせない、ていねいな進行に安心できるタイプ。ルールがやわらかく伝わると嬉しい。", liver: "焦らせない、ていねいな進行が得意なタイプ。やわらかくルールを伝えて、安心して参加してもらえる。" },
+      { name: "本番ハラハラ", listen: "本番直前のドキドキごと、一緒に味わいたいタイプ。準備の先の一発が見もの。", liver: "本番直前のドキドキを、見せ場にできるタイプ。準備の先の一発で、場をぐっと掴める。" }
+    ],
+    [
+      { name: "おやすみ歌枠", listen: "おやすみ前に、やさしい歌声をかけてもらいたいタイプ。眠りへの橋渡しがほしい。", liver: "おやすみ前にやさしい歌声を届けられるタイプ。眠りへの橋渡しになる、夜の歌枠が似合う。" },
+      { name: "リクエスト祭り", listen: "みんなの曲が次々に流れる盛り上がりが好きなタイプ。自分の一曲も混ざったら最高。", liver: "みんなの曲を次々に乗せて盛り上げられるタイプ。リクエストの祭りを、喜びの場にできる。" },
+      { name: "笑顔のライブ", listen: "歌っている顔が楽しそうだと、こっちまで笑ってしまうタイプ。上手さより、場の明るさ。", liver: "歌っている楽しさが顔に出るタイプ。上手さだけでなく、場の明るさでライブにできる。" },
+      { name: "耳を休める歌声", listen: "目を閉じて、声だけに浸りたいタイプ。言葉より先に、音でほぐされたい。", liver: "目を閉じて聴きたくなる歌声を届けられるタイプ。言葉より先に、音で場をほぐせる。" },
+      { name: "きらめきソング", listen: "かわいくきらめく歌声に、心を持っていかれるタイプ。甘い一曲が記憶に残る。", liver: "かわいくきらめく歌声が持ち味のタイプ。甘い一曲を、記憶に残る形で届けられる。" },
+      { name: "スポットライト歌い手", listen: "ステージの光を浴びて歌う姿に、見入ってしまうタイプ。かっこよさと表現力に弱い。", liver: "ステージの光を浴びる歌い手が似合うタイプ。かっこよさと表現力で、視線を一箇所に集められる。" },
+      { name: "目を閉じて聴く", listen: "静かに、一曲と向き合う時間が欲しいタイプ。聴くことに集中できる余白が大事。", liver: "静かに一曲と向き合う時間をつくれるタイプ。聴くことに集中できる余白を、丁寧に守れる。" },
+      { name: "サビで鳥肌", listen: "サビで鳥肌が立つような一曲が欲しいタイプ。ここぞの熱量に、胸を借りたい。", liver: "サビで鳥肌が立つような一曲を置けるタイプ。ここぞの熱量で、胸に残る瞬間をつくれる。" }
+    ]
+  ];
+
+  var TAG_STREAM = [
+    "のんびりした空気が、居やすい配信の土台になります。",
+    "コメントが飛び交う熱量で、場が前に進みます。",
+    "見ていて自然と笑顔になる時間が、武器になります。",
+    "聞いているだけでほっとする安心感を、届けられます。",
+    "かわいい瞬間が、推したくなるきっかけになります。",
+    "見どころのあるかっこよさで、視線を集められます。",
+    "落ち着いて見続けられる、安定した場をつくれます。",
+    "展開のドキドキで、最後まで目が離せなくなります。"
+  ];
+
+  function typeInfo(p, mode) {
+    var go = order(p.g);
+    var mix = p.g[go[1]] >= p.g[go[0]] * 0.75;
+    var t1 = order(p.t)[0];
+    var t2 = order(p.t).slice(1).find(function (i) {
+      return !OPP.some(function (pr) {
+        return (pr[0] === t1 && pr[1] === i) || (pr[1] === t1 && pr[0] === i);
+      });
+    });
+    if (t2 == null) t2 = order(p.t)[1];
+    var cell = TYPE_CELLS[go[0]][t1];
+    var name = cell.name;
+    if (mix) name += "＋" + GN[go[1]];
+    var body = mode === "liver" ? cell.liver : cell.listen;
+    var extra = mix ? GN[go[1]] + "の風味も混ざった、ちょっと欲張りな一面があります。" : "";
+    var sub = "とくに「" + TN[t1] + "」と「" + TN[t2] + "」の気配が強めです。";
+    return { name: name, desc: body + extra + sub, catch: body, genre: go[0], tag: t1, tag2: t2, mix: mix };
+  }
+
+  function archetype(gi, ti) {
+    var g = [0.08, 0.08, 0.08, 0.08];
+    g[gi] = 0.76;
+    var t = [0.12, 0.12, 0.12, 0.12, 0.12, 0.12, 0.12, 0.12];
+    t[ti] = 1;
+    return { g: g, t: t, gi: gi, ti: ti, name: TYPE_CELLS[gi][ti].name, listen: TYPE_CELLS[gi][ti].listen };
+  }
+
+  function bestListenerTypes(prof, n) {
+    n = n || 3;
+    var list = [];
+    var gi, ti;
+    for (gi = 0; gi < 4; gi++) {
+      for (ti = 0; ti < 8; ti++) {
+        var a = archetype(gi, ti);
+        list.push({ name: a.name, listen: a.listen, s: compat(prof, a), gi: gi, ti: ti });
+      }
+    }
+    list.sort(function (a, b) { return b.s - a.s; });
+    return list.slice(0, n);
+  }
+
+  function streamTips(prof) {
+    var go = order(prof.g);
+    var to = order(prof.t);
+    var tips = [];
+    var gTips = [
+      "今日食べたもの、のような小さな話から入ると、雑談が自然に伸びやすいです。",
+      "勝負の前後に一言だけ実況を足したり、同じゲームをシリーズにすると追いかけやすくなります。",
+      "週に一つ、名前のある小さなコーナーを決めておくと、「次も見よう」につながります。",
+      "始まりか終わりに、いつもの一曲を置くと、歌のある時間の合図になります。"
+    ];
+    tips.push(gTips[go[0]]);
+    if (prof.t[0] + prof.t[6] >= prof.t[1] + prof.t[7]) {
+      tips.push("夜ふけの静かな時間に、「寝落ちしても大丈夫」と一言あると、枕元の定位置になりやすいです。");
+    } else {
+      tips.push("始めて5分のうちに、場が動く小さな仕掛け（質問や勝負の導入）があると、熱量が続きやすいです。");
+    }
+    if (prof.t[3] + prof.t[0] >= prof.t[1] + prof.t[2]) {
+      tips.push("コメントは数が多くなくても、名前を呼んで一つ拾うと、そこが居場所になります。");
+    } else {
+      tips.push("掛け合いになりそうな一言を、たまに投げるだけで、コメント欄が一緒に走り出します。");
+    }
+    return tips.slice(0, 3);
+  }
+
+  function growthPoints(prof) {
+    var go = order(prof.g);
+    var to = order(prof.t);
+    var weakG = go[go.length - 1];
+    var weakT = to[to.length - 1];
+    var points = [];
+    var gGrow = [
+      "勝負や企画の合間に、今日の雑談を2分置くと、人となりが伝わりやすいかも。",
+      "週1で短いゲームコーナーを足すと、熱量の波ができて視線が集まりやすいかも。",
+      "たまに二択の質問を置くだけでも、参加の入り口ができます。",
+      "エンディングに一曲だけ足すと、余韻が残って新しい人とも出会いやすいかも。"
+    ];
+    if (prof.g[weakG] < 0.22) points.push(gGrow[weakG]);
+    if (prof.t[1] > 0.7 && prof.t[0] < 0.4) {
+      points.push("週に一度、ゆるい回を混ぜると、いつもついてくる人の居場所にもなります。");
+    } else if (prof.t[7] > 0.7 && prof.t[6] < 0.4) {
+      points.push("盛り上がったあと、30秒だけ余韻を置くと、残る人が増えそうです。");
+    } else if (prof.t[5] > 0.7 && prof.t[3] < 0.4) {
+      points.push("たまにすき間の笑う顔を見せると、かっこよさの隣に親しみが足されます。");
+    } else {
+      var tGrow = [
+        "たまにテンポを落とす回を挟むと、まったり好きの人にも届きやすいかも。",
+        "ときどき、みんなで声を出すコーナーを足すと、にぎやかさが新しい味になります。",
+        "短いお題で笑う時間を置くと、楽しさがより伝わりやすいかも。",
+        "おやすみ前の一言をていねいにすると、癒しの余韻が残りやすいかも。",
+        "ちょっとした仕草や短いチャレンジを足すと、かわいさの窓口が増えます。",
+        "「ここから本気」と予告する場面を一つ置くと、かっこよさが際立ちます。",
+        "静かな時間を意図して残すと、落ち着いて見たい人の居場所になります。",
+        "ここぞの山を、予告してから迎えるとドキドキが伝わりやすいかも。"
+      ];
+      points.push(tGrow[weakT]);
+    }
+    return points.slice(0, 2);
+  }
+
+  function topStrengthTags(prof, n) {
+    n = n || 3;
+    return order(prof.t).slice(0, n).map(function (i) {
+      return { i: i, name: TN[i], meaning: TAG_STREAM[i], value: prof.t[i] };
+    });
+  }
+
+  function liverShareText(info, prof, listeners, tips, growth) {
+    var lines = [];
+    lines.push("【あなたはこんなライバー】");
+    lines.push(info.name);
+    lines.push(info.catch);
+    lines.push("");
+    lines.push("ジャンル：" + order(prof.g).map(function (i) { return GN[i] + " " + pct(prof.g[i]) + "%"; }).join(" / "));
+    lines.push("得意タグ：" + topStrengthTags(prof, 3).map(function (x) { return x.name; }).join("、"));
+    lines.push("合いそうなリスナー：" + listeners.map(function (x) { return x.name; }).join("、"));
+    lines.push("ヒント：" + tips.join("／"));
+    lines.push("伸ばせそうなポイント：" + growth.join("／"));
+    lines.push("");
+    lines.push("#推しライバー診断");
+    lines.push("※試作版・サンプルデータでの結果です");
+    return lines.join("\n");
+  }
+
+
+  function compat(a, b) {
+    var gm = a.g.reduce(function (s, v, i) { return s + Math.min(v, b.g[i]); }, 0);
+    var dot = a.t.reduce(function (s, v, i) { return s + v * b.t[i]; }, 0);
+    var na = Math.sqrt(a.t.reduce(function (s, v) { return s + v * v; }, 0));
+    var nb = Math.sqrt(b.t.reduce(function (s, v) { return s + v * v; }, 0));
+    var cs = na && nb ? dot / (na * nb) : 0;
+    return 0.6 * gm + 0.4 * cs;
+  }
+
+  function reason(a, b) {
+    var mins = a.g.map(function (v, i) { return Math.min(v, b.g[i]); });
+    var gi = order(mins)[0];
+    var tmins = a.t.map(function (v, i) { return Math.min(v, b.t[i]); });
+    var tags = order(tmins).slice(0, 2).filter(function (i) { return tmins[i] > 0.3; }).map(function (i) {
+      return "「" + TN[i] + "」";
+    });
+    var gtxt = mins[gi] >= 0.2
+      ? "「" + GN[gi] + "」のジャンルがぴったり"
+      : "ジャンルは少し違うけれど新しい出会いになりそう";
+    return tags.length > 0 ? gtxt + "。" + tags.join("") + "の雰囲気も近いです。" : gtxt + "です。";
+  }
+
+  function loadAdded() {
+    try {
+      var raw = localStorage.getItem(LS_KEY);
+      if (!raw) return [];
+      var list = JSON.parse(raw);
+      return Array.isArray(list) ? list : [];
+    } catch (e) {
+      return [];
+    }
+  }
+
+  function saveAdded(list) {
+    localStorage.setItem(LS_KEY, JSON.stringify(list));
+  }
+
+  function allLivers() {
+    var samples = (global.OSHI_SAMPLE_LIVERS || []).map(function (l) {
+      return Object.assign({}, l);
+    });
+    return samples.concat(loadAdded());
+  }
+
+  function pickQuestions(course) {
+    var all = global.OSHI_QUESTIONS || [];
+    if (course === "quick") {
+      return (global.OSHI_QUICK_INDEXES || []).map(function (i) { return all[i]; });
+    }
+    return all.slice();
+  }
+
+  function escapeHtml(s) {
+    return String(s).replace(/[&<>"']/g, function (c) {
+      return ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c];
+    });
+  }
+
+  function pct(n) { return Math.round(n * 100); }
+
+  function meterHtml(labels, values) {
+    var idx = order(values);
+    return idx.map(function (i) {
+      var v = pct(values[i]);
+      return '<div class="meter-row"><span class="name">' + escapeHtml(labels[i]) +
+        '</span><div class="meter-track"><span style="width:' + v + '%"></span></div>' +
+        '<span class="val">' + v + '%</span></div>';
+    }).join("");
+  }
+
+  function progressHtml(step, total) {
+    var w = Math.round((step / total) * 100);
+    return '<div class="progress-wrap"><div class="progress-meta"><span>質問</span>' +
+      '<span class="count">' + step + " / " + total + "</span></div>" +
+      '<div class="bar" role="progressbar" aria-valuemin="0" aria-valuemax="' + total +
+      '" aria-valuenow="' + step + '"><span style="width:' + w + '%"></span></div></div>';
+  }
+
+  function showToast(msg) {
+    var el = document.getElementById("toast");
+    if (!el) {
+      el = document.createElement("div");
+      el.id = "toast";
+      el.className = "toast";
+      document.body.appendChild(el);
+    }
+    el.textContent = msg;
+    el.classList.add("show");
+    clearTimeout(showToast._t);
+    showToast._t = setTimeout(function () { el.classList.remove("show"); }, 1800);
+  }
+
+  function copyText(text) {
+    function ok() { showToast("コピーしたよ！💖"); }
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      navigator.clipboard.writeText(text).then(ok).catch(function () {
+        fallbackCopy(text) ? ok() : showToast("コピーできなかったみたい…");
+      });
+    } else {
+      fallbackCopy(text) ? ok() : showToast("コピーできなかったみたい…");
+    }
+  }
+
+  function fallbackCopy(text) {
+    var ta = document.createElement("textarea");
+    ta.value = text;
+    ta.setAttribute("readonly", "");
+    ta.style.position = "fixed";
+    ta.style.left = "-9999px";
+    document.body.appendChild(ta);
+    ta.select();
+    var ok = false;
+    try { ok = document.execCommand("copy"); } catch (e) {}
+    document.body.removeChild(ta);
+    return ok;
+  }
+
+  function formatLiverJson(liver) {
+    function arr(a) {
+      return "[ " + a.map(function (n) { return Number(n).toFixed(3); }).join(", ") + " ]";
+    }
+    return [
+      "  {",
+      '    id: ' + JSON.stringify(liver.id) + ",",
+      '    name: ' + JSON.stringify(liver.name) + ",",
+      "    sample: false,",
+      '    tagline: ' + JSON.stringify(liver.tagline) + ",",
+      "    g: " + arr(liver.g) + ",",
+      "    t: " + arr(liver.t),
+      "  },"
+    ].join("\n");
+  }
+
+  function footerHtml() {
+    return '<p class="footer">17LIVE公式のサービスではありません。登場するライバーは架空のサンプルです。<br>答えた内容はこの端末の中だけに使い、外部には送りません。</p>';
+  }
+
+
+  function questionBodyHtml(q, role) {
+    var text = role === "liver" ? q.liver : q.listener;
+    var html = '<p class="q-text">' + escapeHtml(text) + "</p>";
+    if (q.kind === "scale") {
+      html += '<p class="scale-lead">どれくらい当てはまる？</p>';
+      html += '<div class="scale-row">';
+      var i;
+      for (i = 0; i < 5; i++) {
+        var aria = (i + 1) + (i === 0 ? "、全然" : i === 4 ? "、とても" : "");
+        html += '<button type="button" class="scale-dot" data-act="choose" data-i="' + i + '" aria-label="' + aria + '">' + (i + 1) + "</button>";
+      }
+      html += '</div><div class="scale-ends"><span>1 全然</span><span>5 とても</span></div>';
+      return html;
+    }
+    var pair = q.kind === "choice2" ? " pair" : "";
+    html += '<div class="option-list' + pair + '">';
+    q.opts.forEach(function (op, i) {
+      var label = role === "liver" ? op.liver : op.listener;
+      html += '<button type="button" class="option" data-act="choose" data-i="' + i + '">' +
+        '<span class="mark">' + "ABCD".charAt(i) + "</span>" +
+        '<span class="label">' + escapeHtml(label) + "</span></button>";
+    });
+    html += "</div>";
+    return html;
+  }
+
+  global.OSHI = {
+    GK: GK, GN: GN, TK: TK, TN: TN, TW: TW,
+    LS_KEY: LS_KEY,
+    order: order,
+    score: score,
+    typeInfo: typeInfo,
+    TYPE_CELLS: TYPE_CELLS,
+    bestListenerTypes: bestListenerTypes,
+    streamTips: streamTips,
+    growthPoints: growthPoints,
+    topStrengthTags: topStrengthTags,
+    liverShareText: liverShareText,
+    compat: compat,
+    reason: reason,
+    loadAdded: loadAdded,
+    saveAdded: saveAdded,
+    allLivers: allLivers,
+    pickQuestions: pickQuestions,
+    escapeHtml: escapeHtml,
+    pct: pct,
+    meterHtml: meterHtml,
+    progressHtml: progressHtml,
+    showToast: showToast,
+    copyText: copyText,
+    formatLiverJson: formatLiverJson,
+    footerHtml: footerHtml,
+    questionBodyHtml: questionBodyHtml
+  };
+})(window);

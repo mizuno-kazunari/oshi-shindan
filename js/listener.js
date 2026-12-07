@@ -1,0 +1,208 @@
+/* リスナー診断（このファイルはライバー診断への導線を持ちません） */
+(function () {
+  var O = window.OSHI;
+  var state = {
+    view: "home", // home | quiz | result
+    course: "quick", // quick | full
+    answers: []
+  };
+
+  var app = document.getElementById("app");
+
+  function questions() {
+    return O.pickQuestions(state.course);
+  }
+
+  function start(course) {
+    state.course = course;
+    state.answers = [];
+    state.view = "quiz";
+    render();
+    window.scrollTo(0, 0);
+  }
+
+  function choose(i) {
+    state.answers.push(i);
+    var qs = questions();
+    if (state.answers.length >= qs.length) state.view = "result";
+    render();
+    window.scrollTo(0, 0);
+  }
+
+  function back() {
+    if (state.answers.length === 0) {
+      state.view = "home";
+    } else {
+      state.answers.pop();
+      state.view = "quiz";
+    }
+    render();
+    window.scrollTo(0, 0);
+  }
+
+  function abort() {
+    state.answers = [];
+    state.view = "home";
+    render();
+    window.scrollTo(0, 0);
+  }
+
+  function ranked(prof) {
+    return O.allLivers().map(function (l) {
+      return { l: l, s: O.compat(prof, l) };
+    }).sort(function (a, b) { return b.s - a.s; });
+  }
+
+  function badge(l) {
+    return l.sample
+      ? '<span class="badge-sample">サンプル</span>'
+      : '<span class="badge-added">あなたが追加</span>';
+  }
+
+  function shareText(info, rows, course) {
+    var top = rows[0];
+    var sample = top.l.sample ? "（サンプル）" : "";
+    if (course === "quick") {
+      return "私の推し診断は「" + info.name + "」！\n運命の推しは" + top.l.name + sample + "、相性" + O.pct(top.s) + "%でした。\n#推しライバー診断\n※試作版・サンプルデータでの結果です";
+    }
+    return "私の推し診断は「" + info.name + "」！\nおすすめ1位は" + top.l.name + sample + "、相性" + O.pct(top.s) + "%でした。\n#推しライバー診断\n※試作版・サンプルデータでの結果です";
+  }
+
+  function renderHome() {
+    var chips = O.allLivers().map(function (l) {
+      return '<span class="chip">' + O.escapeHtml(l.name) + (l.sample ? " ・サンプル" : "") + "</span>";
+    }).join("");
+    app.innerHTML =
+      '<div class="hero">' +
+        '<div class="badge">試作版 🍊 公式ではありません</div>' +
+        " <h1>17LIVEで遊べる<br>推しライバー診断</h1>" +
+        '<p class="lead">好きな配信の雰囲気を答えると、相性の近いライバーさんが顔を出します。かんたん10問で運命の推しを、しっかり50問でトップ5を見てみよう。</p>' +
+      "</div>" +
+      '<div class="note"><strong>サンプルデータで遊べる試作版です。</strong>登場するライバーはすべて架空の名前で、実在の人物や17LIVE公式とは関係ありません。答えた内容はこの端末の中だけに使い、保存も送信もしません（追加されたライバーだけ、このブラウザの localStorage に残ります）。</div>' +
+      '<div class="course-grid">' +
+        '<button type="button" class="course-btn" data-act="start" data-course="quick">' +
+          '<span class="kicker">10問・約2分</span>' +
+          '<span class="title">かんたん診断 🍊</span>' +
+          '<span class="desc">いちばん近いライバーさんがひとり、「運命の推し」カードで現れます。相性％つき。</span>' +
+        "</button>" +
+        '<button type="button" class="course-btn full" data-act="start" data-course="full">' +
+          '<span class="kicker">50問・しっかりめ</span>' +
+          '<span class="title">しっかり診断 ✨</span>' +
+          '<span class="desc">おすすめトップ5と、ジャンルや雰囲気が近い理由がわかります。</span>' +
+        "</button>" +
+      "</div>" +
+      '<div class="card tint">' +
+        "<h2>いま登録されているライバーさん</h2>" +
+        "<p>まずは架空のサンプル8人で遊べます。</p>" +
+        '<div class="chips">' + chips + "</div>" +
+      "</div>" +
+      '<details class="more"><summary>診断のしくみ</summary>' +
+        '<div class="formula"><p>雑談・ゲーム・企画・歌のジャンルを重く見て、そのあと8つの雰囲気タグの近さで並べます。</p>' +
+        '<div class="eq">相性 ＝ 0.6 × ジャンル一致度 ＋ 0.4 × タグ類似度</div>' +
+        "<p>ジャンル一致度は、お互いのジャンル配分の重なり（各ジャンルの小さいほうの合計）です。タグ類似度はコサイン類似度です。</p></div>" +
+      "</details>" +
+      O.footerHtml();
+  }
+
+  function renderQuiz() {
+    var qs = questions();
+    var step = state.answers.length;
+    var q = qs[step];
+    var total = qs.length;
+    var courseLabel = state.course === "quick" ? "かんたん診断（10問）" : "しっかり診断（50問）";
+    app.innerHTML =
+      '<div class="card">' +
+        '<span class="mode-pill">' + courseLabel + "</span>" +
+        O.progressHtml(step + 1, total) +
+        O.questionBodyHtml(q, "listener") +
+        '<div class="actions">' +
+          '<button type="button" class="btn btn-ghost" data-act="back">戻る</button>' +
+          '<button type="button" class="btn btn-ghost" data-act="abort">中断してやり直す</button>' +
+        "</div>" +
+      "</div>" +
+      O.footerHtml();
+  }
+
+  function renderResult() {
+    var qs = questions();
+    var prof = O.score(state.answers, qs);
+    var info = O.typeInfo(prof, "listener");
+    var rows = ranked(prof);
+    var top5 = rows.slice(0, 5);
+    var share = shareText(info, rows, state.course);
+    var html = "";
+
+    html += '<div class="card type-card">';
+    html += '<div class="badge">診断できました ✨</div>';
+    html += '<p class="type-name">' + O.escapeHtml(info.name) + "</p>";
+    html += "<p>" + O.escapeHtml(info.desc) + "</p></div>";
+
+    if (state.course === "quick") {
+      var top = rows[0];
+      html += '<div class="card fate-card" id="fate">';
+      html += '<span class="sparkle">💖</span>';
+      html += '<div class="fate-kicker">運命の推し</div>';
+      html += '<div class="liver-name">' + O.escapeHtml(top.l.name) + badge(top.l) + "</div>";
+      html += "<p>" + O.escapeHtml(top.l.tagline) + "</p>";
+      html += '<div class="compat">相性 <em>' + O.pct(top.s) + "</em>%</div>";
+      html += "<p>" + O.escapeHtml(O.reason(prof, top.l)) + "</p>";
+      html += "</div>";
+    } else {
+      html += '<div class="card"><h2>おすすめライバー トップ5</h2>';
+      html += '<div class="rank-list">';
+      top5.forEach(function (r, i) {
+        var medal = ["🥇", "🥈", "🥉", "4", "5"][i];
+        html += '<div class="rank-card">';
+        html += '<div class="rank-no">' + medal + "<small>" + (i + 1) + "位</small></div>";
+        html += "<div><h3>" + O.escapeHtml(r.l.name) + " " + badge(r.l) + "</h3>";
+        html += '<div class="pct">相性 ' + O.pct(r.s) + "%</div>";
+        html += '<p class="reason">' + O.escapeHtml(O.reason(prof, r.l)) + "</p></div></div>";
+      });
+      html += "</div></div>";
+    }
+
+    html += '<div class="card tint"><h2>ジャンルの配分</h2><div class="meter">' + O.meterHtml(O.GN, prof.g) + "</div></div>";
+    html += '<div class="card tint"><h2>雰囲気タグのプロフィール</h2><div class="meter">' + O.meterHtml(O.TN, prof.t) + "</div></div>";
+
+    html += '<div class="card"><h2>結果をシェア</h2><p>下の文章をコピーして、好きなところに貼ってください（ここから投稿はされません）。</p>';
+    html += '<div class="share-box" id="share-text">' + O.escapeHtml(share) + "</div>";
+    html += '<button type="button" class="btn btn-block" data-act="copy">シェア文をコピー 💖</button></div>';
+
+    html += '<div class="actions" style="margin-top:16px">';
+    html += '<button type="button" class="btn btn-ghost" data-act="abort">コース選択に戻る</button>';
+    html += '<button type="button" class="btn btn-ghost" data-act="again">もう一度同じコース</button>';
+    html += "</div>";
+    html += O.footerHtml();
+    app.innerHTML = html;
+  }
+
+  function again() {
+    state.answers = [];
+    state.view = "quiz";
+    render();
+    window.scrollTo(0, 0);
+  }
+
+  function render() {
+    if (state.view === "home") renderHome();
+    else if (state.view === "quiz") renderQuiz();
+    else renderResult();
+  }
+
+  app.addEventListener("click", function (e) {
+    var t = e.target.closest("[data-act]");
+    if (!t) return;
+    var act = t.getAttribute("data-act");
+    if (act === "start") start(t.getAttribute("data-course"));
+    else if (act === "choose") choose(Number(t.getAttribute("data-i")));
+    else if (act === "back") back();
+    else if (act === "abort") abort();
+    else if (act === "again") again();
+    else if (act === "copy") {
+      var box = document.getElementById("share-text");
+      O.copyText(box ? box.textContent : "");
+    }
+  });
+
+  render();
+})();
