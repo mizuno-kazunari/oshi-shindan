@@ -63,9 +63,9 @@
     var top = rows[0];
     var sample = top.l.sample ? "（サンプル）" : "";
     if (course === "quick") {
-      return "私の推し診断は「" + info.name + "」！\n運命の推しは" + top.l.name + sample + "、相性" + O.pct(top.s) + "%でした。\n#推しライバー診断\n※試作版・サンプルデータでの結果です";
+      return "私の推し診断は「" + info.name + "」！\n運命の推しは" + top.l.name + sample + "、相性" + O.pct(top.s) + "%でした。\n#17Vライバーの推し診断\n※試作版・サンプルデータでの結果です";
     }
-    return "私の推し診断は「" + info.name + "」！\nおすすめ1位は" + top.l.name + sample + "、相性" + O.pct(top.s) + "%でした。\n#推しライバー診断\n※試作版・サンプルデータでの結果です";
+    return "私の推し診断は「" + info.name + "」！\nおすすめ1位は" + top.l.name + sample + "、相性" + O.pct(top.s) + "%でした。\n#17Vライバーの推し診断\n※試作版・サンプルデータでの結果です";
   }
 
   function renderHome() {
@@ -75,7 +75,7 @@
     app.innerHTML =
       '<div class="hero">' +
         '<div class="badge">試作版 🍊 公式ではありません</div>' +
-        " <h1>17LIVEで遊べる<br>推しライバー診断</h1>" +
+        " <h1>17Vライバーの<br>推し診断</h1>" +
         '<p class="lead">好きな配信の雰囲気を答えると、相性の近いライバーさんが顔を出します。かんたん10問で運命の推しを、しっかり50問でトップ5を見てみよう。</p>' +
       "</div>" +
       '<div class="note"><strong>サンプルデータで遊べる試作版です。</strong>登場するライバーはすべて架空の名前で、実在の人物や17LIVE公式とは関係ありません。答えた内容はこの端末の中だけに使い、保存も送信もしません（追加されたライバーだけ、このブラウザの localStorage に残ります）。</div>' +

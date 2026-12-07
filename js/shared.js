@@ -240,7 +240,7 @@
     lines.push("ヒント：" + tips.join("／"));
     lines.push("伸ばせそうなポイント：" + growth.join("／"));
     lines.push("");
-    lines.push("#推しライバー診断");
+    lines.push("#17Vライバーの推し診断");
     lines.push("※試作版・サンプルデータでの結果です");
     return lines.join("\n");
   }
