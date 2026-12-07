@@ -48,9 +48,11 @@
   }
 
   function ranked(prof) {
-    return O.allLivers().map(function (l) {
-      return { l: l, s: O.compat(prof, l) };
-    }).sort(function (a, b) { return b.s - a.s; });
+    return O.rankLivers(prof, O.allLivers());
+  }
+
+  function mismatchNote(r) {
+    return r.mismatch ? '<p class="reason">希望の性別とは違うので、少し後ろに並べています。</p>' : "";
   }
 
   function badge(l) {
@@ -97,9 +99,10 @@
         '<div class="chips">' + chips + "</div>" +
       "</div>" +
       '<details class="more"><summary>診断のしくみ</summary>' +
-        '<div class="formula"><p>雑談・ゲーム・企画・歌のジャンルをいちばん重く見て、8つの雰囲気タグの近さ、配信スタイルの5つの軸の近さを足し合わせます。</p>' +
-        '<div class="eq">相性 ＝ 0.45 × ジャンル一致度 ＋ 0.30 × タグ類似度 ＋ 0.25 × 軸の近さ</div>' +
-        "<p>ジャンル一致度は、お互いのジャンル配分の重なり（各ジャンルの小さいほうの合計）です。タグ類似度はコサイン類似度です。軸の近さは、配信の長さ・計画的か突発的か・落ち着きかにぎやか・コメントの距離感・時間帯の5つについて、1−（差の大きさ）の平均です。答えていない軸は計算に入れません。</p></div>" +
+        '<div class="formula"><p>雑談・ゲーム・企画・歌のジャンルをいちばん重く見て、8つの雰囲気タグの近さ、配信スタイル11個の軸の近さを足し合わせます。</p>' +
+        '<div class="eq">相性 ＝ 0.40 × ジャンル一致度 ＋ 0.25 × タグ類似度 ＋ 0.35 × 軸の近さ</div>' +
+        "<p>ジャンル一致度は、お互いのジャンル配分の重なり（各ジャンルの小さいほうの合計）です。タグ類似度はコサイン類似度です。軸の近さは、答えた軸ごとの 1−（差の大きさ）の平均で、答えていない軸は計算に入れません。</p>" +
+        "<p>性別の希望は、合わない人の相性を下げて後ろに並べるだけで、表示は消しません。非公開のライバーは、どちらの希望でも同じ扱いです。</p></div>" +
       "</details>" +
       O.footerHtml();
   }
@@ -146,6 +149,7 @@
       html += "<p>" + O.escapeHtml(top.l.tagline) + "</p>";
       html += '<div class="compat">相性 <em>' + O.pct(top.s) + "</em>%</div>";
       html += "<p>" + O.escapeHtml(O.reason(prof, top.l)) + "</p>";
+      html += mismatchNote(top);
       html += "</div>";
     } else {
       html += '<div class="card"><h2>おすすめライバー トップ5</h2>';
@@ -156,13 +160,13 @@
         html += '<div class="rank-no">' + medal + "<small>" + (i + 1) + "位</small></div>";
         html += "<div><h3>" + O.escapeHtml(r.l.name) + " " + badge(r.l) + "</h3>";
         html += '<div class="pct">相性 ' + O.pct(r.s) + "%</div>";
-        html += '<p class="reason">' + O.escapeHtml(O.reason(prof, r.l)) + "</p></div></div>";
+        html += '<p class="reason">' + O.escapeHtml(O.reason(prof, r.l)) + "</p>" + mismatchNote(r) + "</div></div>";
       });
       html += "</div></div>";
     }
 
     if (Object.keys(prof.a).length) {
-      html += '<div class="card tint"><h2>あなたの好みの配信スタイル</h2><div class="axis-list">' + O.axisMeterHtml(prof.a) + "</div></div>";
+      html += '<div class="card tint"><h2>あなたの好みの配信スタイル</h2>' + (prof.gv ? '<p>ライバーの性別：' + O.escapeHtml(O.GENDER_PREF_TEXT[prof.gv]) + '</p>' : "") + '<div class="axis-list">' + O.axisMeterHtml(prof.a) + "</div></div>";
     }
     html += '<div class="card tint"><h2>ジャンルの配分</h2><div class="meter">' + O.meterHtml(O.GN, prof.g) + "</div></div>";
     html += '<div class="card tint"><h2>雰囲気タグのプロフィール</h2><div class="meter">' + O.meterHtml(O.TN, prof.t) + "</div></div>";

@@ -87,6 +87,7 @@
       g: prof.g,
       t: prof.t,
       a: prof.a,
+      gender: prof.gv === "f" || prof.gv === "m" ? prof.gv : "o",
       _sig: state.course + ":" + state.answers.join(",")
     };
   }

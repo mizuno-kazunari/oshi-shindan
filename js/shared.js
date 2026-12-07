@@ -34,13 +34,21 @@
   ];
 
   var AXES = [
-    { key: "len", name: "配信の長さ", left: "長時間", right: "短時間" },
-    { key: "plan", name: "計画性", left: "計画的", right: "突発的" },
     { key: "calm", name: "雰囲気", left: "落ち着き", right: "にぎやか" },
+    { key: "len", name: "配信の長さ", left: "長時間", right: "短時間" },
+    { key: "freq", name: "配信頻度", left: "毎日", right: "気が向いた時" },
+    { key: "plan", name: "計画性", left: "計画的", right: "突発的" },
+    { key: "time", name: "時間帯", left: "夜型", right: "昼型" },
     { key: "dist", name: "コメントの距離感", left: "見守り", right: "掛け合い" },
-    { key: "time", name: "時間帯", left: "夜型", right: "昼型" }
+    { key: "sns", name: "配信外・SNSの絡み", left: "配信内だけ", right: "SNSでも絡む" },
+    { key: "collab", name: "コラボ", left: "ほぼソロ", right: "コラボ多め" },
+    { key: "event", name: "イベント参加", left: "あまり出ない", right: "毎回全力" },
+    { key: "body", name: "体を張った企画", left: "やらない", right: "体当たり好き" },
+    { key: "sens", name: "健全さ", left: "健全", right: "きわどい話題も" }
   ];
-  var W_GENRE = 0.45, W_TAG = 0.30, W_AXIS = 0.25;
+  var W_GENRE = 0.40, W_TAG = 0.25, W_AXIS = 0.35;
+  var GENDER_PENALTY = 0.25;
+  var GENDER_PREF_TEXT = { f: "女性ライバー", m: "男性ライバー", x: "こだわらない" };
 
   var LS_KEY = "oshi-shindan-added-v1";
 
@@ -51,12 +59,16 @@
   function score(answers, questions) {
     var gr = GK.map(function () { return 0; });
     var tr = TK.map(function () { return 0; });
-    var as = {}, an = {};
+    var as = {}, an = {}, gv = null;
     answers.forEach(function (a, qi) {
       var q = questions[qi];
       if (q.kind === "bipolar") {
         as[q.axis] = (as[q.axis] || 0) + a / 4;
         an[q.axis] = (an[q.axis] || 0) + 1;
+        return;
+      }
+      if (q.kind === "gender") {
+        gv = q.opts[a].v;
         return;
       }
       var gsrc, tsrc, factor = 1;
@@ -79,7 +91,8 @@
     return {
       g: gr.map(function (v) { return v / gs; }),
       t: tr.map(function (v) { return v / tm; }),
-      a: ax
+      a: ax,
+      gv: gv
     };
   }
   var TYPE_CELLS = [
@@ -253,6 +266,10 @@
       points.push("長い枠の中に「ここだけ見てもOK」の短い見どころを置くと、途中から来た人も入りやすいかも。");
     } else if (typeof a.len === "number" && a.len > 0.65) {
       points.push("月に一度、少し長めの枠を作ると、じっくり付き合いたい人の居場所になりそうです。");
+    } else if (typeof a.collab === "number" && a.collab < 0.35) {
+      points.push("月に一度、短いゲスト回を挟むと、新しいリスナーが流れてきやすいかも。");
+    } else if (typeof a.sns === "number" && a.sns < 0.35) {
+      points.push("配信の外でも、近況を一言だけ置くと、次の配信を待つ気持ちが育ちそうです。");
     }
     return points.slice(0, 3);
   }
@@ -271,9 +288,10 @@
     lines.push("");
     lines.push("ジャンル：" + order(prof.g).map(function (i) { return GN[i] + " " + pct(prof.g[i]) + "%"; }).join(" / "));
     lines.push("得意タグ：" + topStrengthTags(prof, 3).map(function (x) { return x.name; }).join("、"));
-    var axes = AXES.filter(function (x) { return typeof prof.a[x.key] === "number"; }).map(function (x) {
-      return x.name + "＝" + axisWord(x, prof.a[x.key]);
-    });
+    var axes = AXES.filter(function (x) { return typeof prof.a[x.key] === "number"; })
+      .sort(function (p, q) { return Math.abs(prof.a[q.key] - 0.5) - Math.abs(prof.a[p.key] - 0.5); })
+      .slice(0, 5)
+      .map(function (x) { return x.name + "＝" + axisWord(x, prof.a[x.key]); });
     if (axes.length) lines.push("配信スタイル：" + axes.join("、"));
     lines.push("合いそうなリスナー：" + listeners.map(function (x) { return x.name; }).join("、"));
     lines.push("ヒント：" + tips.join("／"));
@@ -315,6 +333,30 @@
     return W_GENRE * gm + W_TAG * cs + W_AXIS * ac;
   }
 
+  function genderMismatch(pref, liver) {
+    var g = pref && pref.gv;
+    var lg = liver && liver.gender;
+    if (!g || g === "x" || !lg || lg === "x" || lg === "o") return false;
+    return g !== lg;
+  }
+
+  function matchScore(prof, liver) {
+    var s = compat(prof, liver);
+    var mm = genderMismatch(prof, liver);
+    if (mm) s = Math.max(0, s - GENDER_PENALTY);
+    return { s: s, mismatch: mm };
+  }
+
+  function rankLivers(prof, livers) {
+    return livers.map(function (l) {
+      var m = matchScore(prof, l);
+      return { l: l, s: m.s, mismatch: m.mismatch };
+    }).sort(function (a, b) {
+      if (a.mismatch !== b.mismatch) return a.mismatch ? 1 : -1;
+      return b.s - a.s;
+    });
+  }
+
   function axisWord(x, v) {
     if (v < 0.35) return x.left + "寄り";
     if (v > 0.65) return x.right + "寄り";
@@ -331,14 +373,19 @@
       ? "「" + GN[gi] + "」のジャンルがぴったり"
       : "ジャンルは少し違うけれど新しい出会いになりそう";
     var out = tags.length > 0 ? gtxt + "。" + tags.join("") + "の雰囲気も近いです。" : gtxt + "です。";
-    var best = null;
+    var hits = [];
     AXES.forEach(function (x) {
       var av = a.a && a.a[x.key], bv = b.a && b.a[x.key];
       if (typeof av !== "number" || typeof bv !== "number") return;
       var d = Math.abs(av - bv);
-      if (d <= 0.25 && Math.abs(av - 0.5) >= 0.2 && (!best || d < best.d)) best = { x: x, d: d, v: (av + bv) / 2 };
+      if (d <= 0.25 && Math.abs(av - 0.5) >= 0.2) hits.push({ x: x, d: d, v: (av + bv) / 2 });
     });
-    if (best) out += "「" + best.x.name + "」も近く、どちらも" + axisWord(best.x, best.v) + "です。";
+    hits.sort(function (p, q) { return p.d - q.d; });
+    if (hits.length) {
+      out += "配信スタイルは" + hits.slice(0, 2).map(function (h) {
+        return "「" + h.x.name + "：" + axisWord(h.x, h.v) + "」";
+      }).join("") + "が重なります。";
+    }
     return out;
   }
   function loadAdded() {
@@ -448,6 +495,7 @@
       '    id: ' + JSON.stringify(liver.id) + ",",
       '    name: ' + JSON.stringify(liver.name) + ",",
       "    sample: false,",
+      '    gender: ' + JSON.stringify(liver.gender || "o") + ",",
       '    tagline: ' + JSON.stringify(liver.tagline) + ",",
       "    g: " + arr(liver.g) + ",",
       "    t: " + arr(liver.t) + ",",
@@ -511,6 +559,11 @@
     topStrengthTags: topStrengthTags,
     liverShareText: liverShareText,
     compat: compat,
+    matchScore: matchScore,
+    rankLivers: rankLivers,
+    genderMismatch: genderMismatch,
+    GENDER_PREF_TEXT: GENDER_PREF_TEXT,
+    GENDER_PENALTY: GENDER_PENALTY,
     AXES: AXES,
     axisWord: axisWord,
     axisMeterHtml: axisMeterHtml,
