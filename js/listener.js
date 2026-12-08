@@ -4,7 +4,8 @@
   var state = {
     view: "home", // home | quiz | result
     course: "quick", // quick | full
-    answers: []
+    answers: [],
+    daySel: []
   };
 
   var app = document.getElementById("app");
@@ -16,6 +17,7 @@
   function start(course) {
     state.course = course;
     state.answers = [];
+    state.daySel = [];
     state.view = "quiz";
     render();
     window.scrollTo(0, 0);
@@ -33,7 +35,8 @@
     if (state.answers.length === 0) {
       state.view = "home";
     } else {
-      state.answers.pop();
+      var popped = state.answers.pop();
+      state.daySel = Array.isArray(popped) ? popped.slice() : [];
       state.view = "quiz";
     }
     render();
@@ -42,6 +45,7 @@
 
   function abort() {
     state.answers = [];
+    state.daySel = [];
     state.view = "home";
     render();
     window.scrollTo(0, 0);
@@ -100,8 +104,9 @@
       "</div>" +
       '<details class="more"><summary>診断のしくみ</summary>' +
         '<div class="formula"><p>雑談・ゲーム・企画・歌のジャンルをいちばん重く見て、8つの雰囲気タグの近さ、配信スタイル11個の軸の近さを足し合わせます。</p>' +
-        '<div class="eq">相性 ＝ 0.40 × ジャンル一致度 ＋ 0.25 × タグ類似度 ＋ 0.35 × 軸の近さ</div>' +
+        '<div class="eq">相性 ＝ 0.36 × ジャンル一致度 ＋ 0.22 × タグ類似度 ＋ 0.32 × 軸の近さ ＋ 0.10 × 曜日の重なり</div>' +
         "<p>ジャンル一致度は、お互いのジャンル配分の重なり（各ジャンルの小さいほうの合計）です。タグ類似度はコサイン類似度です。軸の近さは、答えた軸ごとの 1−（差の大きさ）の平均で、答えていない軸は計算に入れません。</p>" +
+        "<p>曜日の重なりは、見に行きやすい曜日のうち、ライバーさんがよく配信する曜日と重なる割合です。「不定期」だけの場合や、曜日のデータがない場合は中立にして、残りの項目で計算します。</p>" +
         "<p>性別の希望は、合わない人の相性を下げて後ろに並べるだけで、表示は消しません。非公開のライバーは、どちらの希望でも同じ扱いです。</p></div>" +
       "</details>" +
       O.footerHtml();
@@ -117,7 +122,7 @@
       '<div class="card">' +
         '<span class="mode-pill">' + courseLabel + "</span>" +
         O.progressHtml(step + 1, total) +
-        O.questionBodyHtml(q, "listener") +
+        O.questionBodyHtml(q, "listener", state.daySel) +
         '<div class="actions">' +
           '<button type="button" class="btn btn-ghost" data-act="back">戻る</button>' +
           '<button type="button" class="btn btn-ghost" data-act="abort">中断してやり直す</button>' +
@@ -148,7 +153,7 @@
       html += '<div class="liver-name">' + O.escapeHtml(top.l.name) + badge(top.l) + "</div>";
       html += "<p>" + O.escapeHtml(top.l.tagline) + "</p>";
       html += '<div class="compat">相性 <em>' + O.pct(top.s) + "</em>%</div>";
-      html += "<p>" + O.escapeHtml(O.reason(prof, top.l)) + "</p>";
+      html += "<p>" + O.escapeHtml(O.reasonWithDays(prof, top.l)) + "</p>";
       html += mismatchNote(top);
       html += "</div>";
     } else {
@@ -160,13 +165,13 @@
         html += '<div class="rank-no">' + medal + "<small>" + (i + 1) + "位</small></div>";
         html += "<div><h3>" + O.escapeHtml(r.l.name) + " " + badge(r.l) + "</h3>";
         html += '<div class="pct">相性 ' + O.pct(r.s) + "%</div>";
-        html += '<p class="reason">' + O.escapeHtml(O.reason(prof, r.l)) + "</p>" + mismatchNote(r) + "</div></div>";
+        html += '<p class="reason">' + O.escapeHtml(O.reasonWithDays(prof, r.l)) + "</p>" + mismatchNote(r) + "</div></div>";
       });
       html += "</div></div>";
     }
 
     if (Object.keys(prof.a).length) {
-      html += '<div class="card tint"><h2>あなたの好みの配信スタイル</h2>' + (prof.gv ? '<p>ライバーの性別：' + O.escapeHtml(O.GENDER_PREF_TEXT[prof.gv]) + '</p>' : "") + '<div class="axis-list">' + O.axisMeterHtml(prof.a) + "</div></div>";
+      html += '<div class="card tint"><h2>あなたの好みの配信スタイル</h2>' + (prof.gv ? '<p>ライバーの性別：' + O.escapeHtml(O.GENDER_PREF_TEXT[prof.gv]) + '</p>' : "") + (prof.days ? '<p>見に行きやすい曜日：' + O.escapeHtml(O.daysText(prof.days) || "未回答") + '</p>' : "") + (prof.days ? '<p>見に行きやすい曜日：' + O.escapeHtml(O.daysText(prof.days) || "未回答") + '</p>' : "") + '<div class="axis-list">' + O.axisMeterHtml(prof.a) + "</div></div>";
     }
     html += '<div class="card tint"><h2>ジャンルの配分</h2><div class="meter">' + O.meterHtml(O.GN, prof.g) + "</div></div>";
     html += '<div class="card tint"><h2>雰囲気タグのプロフィール</h2><div class="meter">' + O.meterHtml(O.TN, prof.t) + "</div></div>";
@@ -202,6 +207,16 @@
     var act = t.getAttribute("data-act");
     if (act === "start") start(t.getAttribute("data-course"));
     else if (act === "choose") choose(Number(t.getAttribute("data-i")));
+    else if (act === "toggle-day") {
+      var di = Number(t.getAttribute("data-i"));
+      var at = state.daySel.indexOf(di);
+      if (at >= 0) state.daySel.splice(at, 1); else state.daySel.push(di);
+      render();
+    } else if (act === "days-next") {
+      if (!state.daySel.length) return;
+      choose(state.daySel.slice());
+      state.daySel = [];
+    }
     else if (act === "back") back();
     else if (act === "abort") abort();
     else if (act === "again") again();

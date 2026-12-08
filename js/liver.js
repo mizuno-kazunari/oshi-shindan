@@ -14,6 +14,7 @@
     view: "home", // home | quiz | result
     course: "full",
     answers: [],
+    daySel: [],
     nick: "",
     added: false,
     gateError: false
@@ -43,6 +44,7 @@
   function start(course) {
     state.course = course;
     state.answers = [];
+    state.daySel = [];
     state.added = false;
     state.nick = "";
     state.view = "quiz";
@@ -60,7 +62,8 @@
   function back() {
     if (state.answers.length === 0) state.view = "home";
     else {
-      state.answers.pop();
+      var popped = state.answers.pop();
+      state.daySel = Array.isArray(popped) ? popped.slice() : [];
       state.view = "quiz";
     }
     render();
@@ -69,6 +72,7 @@
 
   function abort() {
     state.answers = [];
+    state.daySel = [];
     state.added = false;
     state.view = "home";
     render();
@@ -87,6 +91,7 @@
       g: prof.g,
       t: prof.t,
       a: prof.a,
+      days: prof.days ? prof.days.d.concat(prof.days.irregular ? [7] : []) : [],
       gender: prof.gv === "f" || prof.gv === "m" ? prof.gv : "o",
       _sig: state.course + ":" + state.answers.join(",")
     };
@@ -160,7 +165,7 @@
       '<div class="card">' +
         '<span class="mode-pill">' + courseLabel + " ・ライバーさん向け</span>" +
         O.progressHtml(step + 1, qs.length) +
-        O.questionBodyHtml(q, "liver") +
+        O.questionBodyHtml(q, "liver", state.daySel) +
         '<div class="actions">' +
           '<button type="button" class="btn btn-ghost" data-act="back">戻る</button>' +
           '<button type="button" class="btn btn-ghost" data-act="abort">中断してやり直す</button>' +
@@ -192,6 +197,9 @@
 
     html += "<h3>ジャンルのバランス</h3>";
     html += '<div class="meter">' + O.meterHtml(O.GN, prof.g) + "</div>";
+
+    html += "<h3>配信曜日</h3>";
+    html += '<div class="days-line">' + O.escapeHtml(O.liverDaysLine(prof)) + "</div>";
 
     if (Object.keys(prof.a).length) {
       html += "<h3>配信スタイルの軸</h3>";
@@ -275,6 +283,16 @@
       tryUnlock(input ? input.value : "");
     } else if (act === "start") start(t.getAttribute("data-course"));
     else if (act === "choose") choose(Number(t.getAttribute("data-i")));
+    else if (act === "toggle-day") {
+      var di = Number(t.getAttribute("data-i"));
+      var at = state.daySel.indexOf(di);
+      if (at >= 0) state.daySel.splice(at, 1); else state.daySel.push(di);
+      render();
+    } else if (act === "days-next") {
+      if (!state.daySel.length) return;
+      choose(state.daySel.slice());
+      state.daySel = [];
+    }
     else if (act === "back") back();
     else if (act === "abort") abort();
     else if (act === "add") addLiver();

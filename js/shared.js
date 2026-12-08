@@ -46,7 +46,8 @@
     { key: "body", name: "体を張った企画", left: "やらない", right: "体当たり好き" },
     { key: "sens", name: "健全さ", left: "健全", right: "きわどい話題も" }
   ];
-  var W_GENRE = 0.40, W_TAG = 0.25, W_AXIS = 0.35;
+  var W_GENRE = 0.36, W_TAG = 0.22, W_AXIS = 0.32, W_DAY = 0.10;
+  var DAYS = ["月", "火", "水", "木", "金", "土", "日"];
   var GENDER_PENALTY = 0.25;
   var GENDER_PREF_TEXT = { f: "女性ライバー", m: "男性ライバー", x: "こだわらない" };
 
@@ -59,12 +60,16 @@
   function score(answers, questions) {
     var gr = GK.map(function () { return 0; });
     var tr = TK.map(function () { return 0; });
-    var as = {}, an = {}, gv = null;
+    var as = {}, an = {}, gv = null, days = null;
     answers.forEach(function (a, qi) {
       var q = questions[qi];
       if (q.kind === "bipolar") {
         as[q.axis] = (as[q.axis] || 0) + a / 4;
         an[q.axis] = (an[q.axis] || 0) + 1;
+        return;
+      }
+      if (q.kind === "days") {
+        if (Array.isArray(a)) days = normalizeDays(a);
         return;
       }
       if (q.kind === "gender") {
@@ -92,7 +97,8 @@
       g: gr.map(function (v) { return v / gs; }),
       t: tr.map(function (v) { return v / tm; }),
       a: ax,
-      gv: gv
+      gv: gv,
+      days: days
     };
   }
   var TYPE_CELLS = [
@@ -293,6 +299,7 @@
       .slice(0, 5)
       .map(function (x) { return x.name + "＝" + axisWord(x, prof.a[x.key]); });
     if (axes.length) lines.push("配信スタイル：" + axes.join("、"));
+    lines.push("よく配信する曜日：" + (prof.days ? (daysText(prof.days) || "未回答") : "未回答"));
     lines.push("合いそうなリスナー：" + listeners.map(function (x) { return x.name; }).join("、"));
     lines.push("ヒント：" + tips.join("／"));
     lines.push("伸ばせそうなポイント：" + growth.join("／"));
@@ -329,8 +336,81 @@
     var nb = Math.sqrt(b.t.reduce(function (s, v) { return s + v * v; }, 0));
     var cs = na && nb ? dot / (na * nb) : 0;
     var ac = axisCloseness(a.a, b.a);
-    if (ac === null) return (W_GENRE * gm + W_TAG * cs) / (W_GENRE + W_TAG);
-    return W_GENRE * gm + W_TAG * cs + W_AXIS * ac;
+    var ds = dayOverlap(a, b);
+    var num = W_GENRE * gm + W_TAG * cs;
+    var den = W_GENRE + W_TAG;
+    if (ac !== null) { num += W_AXIS * ac; den += W_AXIS; }
+    if (ds !== null) { num += W_DAY * ds; den += W_DAY; }
+    return num / den;
+  }
+
+
+  /* 曜日。days は 0=月 … 6=日 の配列。7 は「不定期」。
+     比較には月〜日だけ使い、「不定期」だけ・未回答は中立。 */
+  function normalizeDays(sel) {
+    var out = { d: [], irregular: false };
+    (sel || []).forEach(function (v) {
+      v = Number(v);
+      if (v === 7) out.irregular = true;
+      else if (v >= 0 && v <= 6 && out.d.indexOf(v) < 0) out.d.push(v);
+    });
+    out.d.sort(function (a, b) { return a - b; });
+    return out;
+  }
+
+  function daysFromLiver(liver) {
+    if (!liver || !Array.isArray(liver.days)) return null;
+    return normalizeDays(liver.days);
+  }
+
+  function dayOverlap(prof, liver) {
+    var a = prof && prof.days, b = daysFromLiver(liver);
+    if (!a || !b || !a.d.length || !b.d.length) return null;
+    var inter = a.d.filter(function (x) { return b.d.indexOf(x) >= 0; });
+    return inter.length / a.d.length;
+  }
+
+  function daysText(dd, possessive) {
+    if (!dd) return "";
+    var names = dd.d.map(function (i) { return DAYS[i]; });
+    var s = names.join("・");
+    if (dd.irregular) s = s ? s + "（＋不定期）" : "不定期";
+    return s;
+  }
+
+  function dayNote(prof, liver, role) {
+    var a = prof && prof.days, b = daysFromLiver(liver);
+    if (!a) return "";
+    if (!b) return "このライバーさんの配信曜日はまだ登録されていないので、曜日は中立にしています。";
+    if (!a.d.length && a.irregular) return "「不定期」を選んだので、曜日は中立にしています。";
+    if (!b.d.length && b.irregular) return "このライバーさんは「不定期」なので、曜日は中立にしています。";
+    if (!a.d.length || !b.d.length) return "";
+    var inter = a.d.filter(function (x) { return b.d.indexOf(x) >= 0; }).map(function (i) { return DAYS[i]; });
+    var note;
+    if (inter.length === a.d.length) {
+      note = inter.join("・") + "によく配信していて、見に行きやすい曜日とぴったり重なっています。";
+    } else if (inter.length > 0) {
+      note = inter.join("・") + "によく配信していて、見に行きやすい曜日と重なっています。";
+    } else {
+      note = "よく配信するのは" + b.d.map(function (i) { return DAYS[i]; }).join("・") + "で、見に行きやすい曜日とは重なっていません。";
+    }
+    if (b.irregular && inter.length > 0) note += "不定期の配信もあります。";
+    return note;
+  }
+
+  function liverDaysLine(prof) {
+    var dd = prof && prof.days;
+    if (!dd) return "曜日は答えていないので、曜日の一致は中立にしています。";
+    if (!dd.d.length) {
+      return dd.irregular
+        ? "よく配信する曜日は「不定期」です。曜日の一致は中立にして、ほかの項目でおすすめします。"
+        : "曜日は選ばれていないので、曜日の一致は中立にしています。";
+    }
+    var names = dd.d.map(function (i) { return DAYS[i]; }).join("・");
+    var s = "よく配信するのは " + names + " です。";
+    if (dd.irregular) s += "不定期の配信もあります。";
+    s += "見に行きやすい曜日がここに重なるリスナーさんと、曜日の相性が上がります。";
+    return s;
   }
 
   function genderMismatch(pref, liver) {
@@ -380,6 +460,7 @@
       var d = Math.abs(av - bv);
       if (d <= 0.25 && Math.abs(av - 0.5) >= 0.2) hits.push({ x: x, d: d, v: (av + bv) / 2 });
     });
+    hits = hits.filter(function (h) { return axisWord(h.x, h.v).indexOf("中間") < 0; });
     hits.sort(function (p, q) { return p.d - q.d; });
     if (hits.length) {
       out += "配信スタイルは" + hits.slice(0, 2).map(function (h) {
@@ -387,6 +468,12 @@
       }).join("") + "が重なります。";
     }
     return out;
+  }
+
+  function reasonWithDays(a, b) {
+    var out = reason(a, b);
+    var note = dayNote(a, b);
+    return note ? out + note : out;
   }
   function loadAdded() {
     try {
@@ -499,7 +586,8 @@
       '    tagline: ' + JSON.stringify(liver.tagline) + ",",
       "    g: " + arr(liver.g) + ",",
       "    t: " + arr(liver.t) + ",",
-      "    a: { " + ax.join(", ") + " }",
+      "    a: { " + ax.join(", ") + " },",
+      "    days: " + JSON.stringify(liver.days || []),
       "  },"
     ].join("\n");
   }
@@ -508,7 +596,7 @@
   }
 
 
-  function questionBodyHtml(q, role) {
+  function questionBodyHtml(q, role, selected) {
     var text = role === "liver" ? q.liver : q.listener;
     var html = '<p class="q-text">' + escapeHtml(text) + "</p>";
     if (q.kind === "bipolar") {
@@ -521,6 +609,21 @@
           '<span class="bi-num">' + (i + 1) + '</span><span class="bi-label">' + escapeHtml(lb) + '</span></button>';
       });
       html += '</div>';
+      return html;
+    }
+    if (q.kind === "days") {
+      var sel = Array.isArray(selected) ? selected : [];
+      html += '<p class="scale-lead">当てはまるものを、いくつでも選んでね</p>';
+      html += '<div class="day-grid">';
+      q.labels.forEach(function (lb, i) {
+        var on = sel.indexOf(i) >= 0;
+        html += '<button type="button" class="day-chip' + (i === 7 ? " irreg" : "") + (on ? " on" : "") +
+          '" data-act="toggle-day" data-i="' + i + '" aria-pressed="' + (on ? "true" : "false") + '">' +
+          '<span class="day-check" aria-hidden="true">' + (on ? "✓" : "") + "</span>" +
+          '<span class="day-label">' + escapeHtml(lb) + "</span></button>";
+      });
+      html += "</div>";
+      html += '<button type="button" class="btn btn-block" data-act="days-next"' + (sel.length ? "" : " disabled") + ">次へ 🍊</button>";
       return html;
     }
     if (q.kind === "scale") {
@@ -568,7 +671,14 @@
     axisWord: axisWord,
     axisMeterHtml: axisMeterHtml,
     axisCloseness: axisCloseness,
-    W_GENRE: W_GENRE, W_TAG: W_TAG, W_AXIS: W_AXIS,
+    W_GENRE: W_GENRE, W_TAG: W_TAG, W_AXIS: W_AXIS, W_DAY: W_DAY,
+    DAYS: DAYS,
+    normalizeDays: normalizeDays,
+    dayOverlap: dayOverlap,
+    dayNote: dayNote,
+    liverDaysLine: liverDaysLine,
+    daysText: daysText,
+    reasonWithDays: reasonWithDays,
     reason: reason,
     loadAdded: loadAdded,
     saveAdded: saveAdded,
